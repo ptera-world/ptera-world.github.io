@@ -54,7 +54,7 @@ The graph should be the primary way to experience the content. Essays are one fo
 
 ## Games (`/games/`, `src/games/`)
 
-Primitives (see `src/games/core/types.ts`): Technique, CommandDef, WidgetDef, Theme, packs. New behaviour should come from these, not one-off features.
+Primitives (see `src/games/core/types.ts`): Technique, CommandDef, WidgetDef, Theme, packs. New behavior should come from these, not one-off features.
 
 ### Decisions waiting on you
 - [ ] **net right-click**: keep right-click = turn anticlockwise (Simon Tatham's convention; the board declares `gestures.secondaryClick` and the how-to card adapts) vs right-click = board menu (same everywhere). Currently: menu
@@ -62,7 +62,7 @@ Primitives (see `src/games/core/types.ts`): Technique, CommandDef, WidgetDef, Th
 - [ ] **restart timing**: `restart()` zeroes the timer and clears solved; undoing a restart restores the board but not the old time. Chosen without input
 - [ ] **restart after a reveal**: restart clears the outcome, so a revealed game restarted and then solved counts as solved. The other way: a reveal sticks to that board for good. Chosen without input
 - [ ] **reveal on move puzzles**: the answer's moves land as one undo step (history lists them all in that one row). The other way: one undo step per move, so replay and scrub walk through the route. Chosen without input
-- [ ] **lights out techniques**: chase the lights works on any board where one cell of the press pattern reaches furthest back along some direction (cross, hex, many drawn ones), with holes. No practice: neighbouring presses share cells, so a lesson can't tell them apart. x and square have no technique, only the hint
+- [ ] **lights out techniques**: chase the lights works on any board where one cell of the press pattern reaches furthest back along some direction (cross, hex, many drawn ones), with holes. No practice: neighboring presses share cells, so a lesson can't tell them apart. x and square have no technique, only the hint
 - [ ] **sliding-merge variants not covered**: hex boards (six slide directions), 3D / 4D boards, triangular 2048 and 2048 Hard (worst-place spawns) need decisions on controls and drawing; 243 (three equal tiles merge) and fractions-to-1 have no source with exact rules. Chosen without input: id `sliding-merge`, name "2048 / threes", 1024!'s block on a random inner cell with 2048's spawn odds, fives scored like threes (3 to the rank)
 - [ ] **packs left with no techniques or hints**: samegame, pegs, cube, inertia have no techniques, and their solver hints are gone; solitaire (only safe home, and none for games whose foundations take whole runs, like Spider), mahjong, rushhour, sokoban, flood and blackbox lost their solver hints too. Only learnable techniques and board facts help there now. Name any methods you want taught
 - [ ] **step-by-step explanations**: every practicable technique now has "watch it" in the techniques tab, but each explainer shows one instance in four fixed scenes (position, where to look, why, the move); the why is one paragraph with every highlight at once. Walking through the reasoning one fact at a time needs each technique to describe its steps (a list of text + highlight), which none do yet
@@ -74,7 +74,7 @@ Primitives (see `src/games/core/types.ts`): Technique, CommandDef, WidgetDef, Th
 ### Datasets and pokémon games
 Datasets are things packs register (`registry.dataset`, `src/games/core/types.ts` Dataset): pokemon-data, words-data (SCOWL) and openings-data (lichess), each rebuilt with `bun run src/cli.ts data <pokemon|words|openings>`. No game is pinned to pokémon: wordle (also who's that pokémon, by clue, and closeness, by likeness rank), order (sort, timeline, higher or lower), pokedoku (grid), connections, name-them-all, odd-one-out (find the shiny: any dataset with variant pictures) and type-matchups (any dataset chart) take the dataset as a setting. A dataset can also carry a look (font, marks, panels, backdrop) the games wear, likeness profiles, charts and variant media.
 - [ ] **old ids after the one-game-per-mechanic merges**: the latin squares (sudoku, calcudoku, skyscrapers, futoshiki), the tableau solitaires (klondike, spider, freecell, as solitaire), 2048 / threes (as sliding-merge), the sliding puzzles (fifteen, sixteen, twiddle, as fifteen) and netslide (a move setting of net) are one game each now; their old ids (keen, towers, unequal, klondike, spider, freecell, 2048, threes, sixteen, twiddle, netslide) aren't redirected, so saved games, links and stats under them don't open
-- [ ] **decided without input, making the pokémon games generic**: connections and pokedoku lost the questions that read pokémon-only fields (can mega evolve, has a regional form, first/middle stage, one "legendary"), thresholds are cut from the data, labels read "type: fire"; connections' default links are kinds fitting at most 1/8 of the pool (adds hidden ability and habitat; the daily uses it), its difficulty colours follow the featured attributes; pokedoku's default asks the featured attributes (class, stats, forms only via presets); name-them-all caps a board at 2000 (words not offered), slots read "2" not "#0002"; odd-one-out's mixed grid no longer keeps out other forms of the same species; the who's that "arbitrary" clip is read as scattered tiles uncovered one by one
+- [ ] **decided without input, making the pokémon games generic**: connections and pokedoku lost the questions that read pokémon-only fields (can mega evolve, has a regional form, first/middle stage, one "legendary"), thresholds are cut from the data, labels read "type: fire"; connections' default links are kinds fitting at most 1/8 of the pool (adds hidden ability and habitat; the daily uses it), its difficulty colors follow the featured attributes; pokedoku's default asks the featured attributes (class, stats, forms only via presets); name-them-all caps a board at 2000 (words not offered), slots read "2" not "#0002"; odd-one-out's mixed grid no longer keeps out other forms of the same species; the who's that "arbitrary" clip is read as scattered tiles uncovered one by one
 - [ ] **wordle doesn't cover yet**: swap puzzles (Waffle, swap Crosswordle), the inverse Crosswordle, Semantle / Contexto (need an embedding model), distance marks (Worldle, Globle, Flagle, Statele: no countries dataset), relation-based "close" (Poeltl's former team, Weddle's conference), Squardle / Squareword / Phrazle (one guess against several slots), Double-Dabble and Shuntle, timers (Schmordle, Absurdle timed, Lingo), multiplayer (Squabble, Lingo teams, Bulls and Cows head to head), hints unlocked after N guesses (Pokédle, LoLdle clues), Absurdle's challenge mode, Octordle rescue's points scoring, several lies per row
 - [ ] **wordle, decided without input**: Absurdle's third tie-break ("colours furthest right") is approximated by a fixed order of marks; with several boards each dodging answer dodges on its own; hard mode with several boards checks against the board you picked; the false mark (Fibble) is seeded per puzzle, board and row and isn't chosen to avoid contradicting earlier rows (Lirdle does that); the common-word answer pool includes plurals and past tenses (SCOWL has no part of speech; Wordle's answers leave them out)
 - [ ] **wordle has no techniques**: guess's "known peg" and name wordle's "known letter" went with those games; the hint counts what still fits. Name any you want taught
@@ -89,9 +89,9 @@ Datasets are things packs register (`registry.dataset`, `src/games/core/types.ts
 - [ ] **ogg cries on Safari / Firefox not tried**: wordle's sound clue only offers cries where the browser says it can play ogg vorbis; PokeAPI's latest/25.ogg is really an MP3
 - [ ] **wordle**: no custom "guess my word" puzzles to send beyond Guess game ids; the 161-board gen × type grid not tried for speed; `aspect` is a getter reading the window size; not tried on a real phone or a dark theme
 - [ ] **pokedoku**: rarity is 100 ÷ answers per square (no popularity data), so it measures which squares you filled, not which pokémon
-- [ ] **connections**: "only one way" holds for the link kinds in play; tier difficulty per link kind is a judgement call
+- [ ] **connections**: "only one way" holds for the link kinds in play; tier difficulty per link kind is a judgment call
 - [ ] **likeness map** (wordle ranked by likeness): t-SNE from an MDS start; exact positions may differ in the last digits across browsers (ranks don't)
-- [ ] **odd-one-out**: pokemon-data's `shiny-diff.json` is rebuilt by hand with measure-shiny.ts when the data changes; mixed grids pick neighbours at random, not similar-looking ones
+- [ ] **odd-one-out**: pokemon-data's `shiny-diff.json` is rebuilt by hand with measure-shiny.ts when the data changes; mixed grids pick neighbors at random, not similar-looking ones
 - [ ] **name-them-all**: the countdown stops while the tab is hidden (the session pauses); hints (first letter) are an addition Sporcle doesn't have
 - [ ] **none of the pokémon games tried on a real phone, iOS Safari, or with a dark theme**
 
@@ -100,14 +100,14 @@ Datasets are things packs register (`registry.dataset`, `src/games/core/types.ts
 - [ ] **real-time games (later)**: match-3 (candy crush / bejeweled) with configurable power-ups, brick breaker, zuma (with a spline editor for maps), tower defense with custom units. Needs a game-loop foundation the turn-based core doesn't have yet: a fixed-step simulation clock in the session (pause, speed, replay by inputs), input sampled per tick instead of per action, and a render loop on core/anim. The cube's rolling animation is the first small user of the animation side
 - [ ] **timed cake-building game (real-time)**: the third of the Purble-Place-style minigames (the pairs and deduction games are done). Build a cake to an order against the clock; needs the real-time loop above
 - [ ] **word games (maybe)**: hangman with configurable lengths and word sets (wordle and mastermind are now one game on the words dataset)
-- [ ] **full translation**: core/i18n exists (locale + catalogues, US English at the call site as fallback); no strings are routed through it yet and there is no translation pack. Paraglide (used in busiless) would fit per pack, reading the shared locale
+- [ ] **full translation**: core/i18n exists (locale + catalogs, US English at the call site as fallback); no strings are routed through it yet and there is no translation pack. Paraglide (used in busiless) would fit per pack, reading the shared locale
 - [ ] **collaboration (maybe, not mandatory)**: shared games (CRDTs such as yjs, presence/awareness). Where it would plug in: every change is an action with a source, and history already exports exact per-step patches, so a sync layer can sit on dispatch/patches without touching packs. Open questions: transport (WebRTC alone isn't enough, needs signalling/relay), and who owns game rules (auto-apply, timer, undo); a host-authoritative session with per-player permissions is the likely shape
 - [ ] **several games on screen at once**: games no longer share global state, but the shell renders one session/board. Needs the shell to own N sessions + per-board command scopes
 - [ ] **more puzzles**: kakuro, nurikabe and the region puzzles above; anything beyond. Each is a pack directory
 - [ ] **layout presets** beyond zen (named, shareable placements)
 - [ ] **hold-to-show keys** (e.g. labels while held): commands are press-only; needs keydown/keyup pairs in CommandDef
 - [ ] **multi-file third-party packs**: a url pack runs from its stored copy, so it can't import sibling files. Bundle step or import maps
-- [ ] **tag vocabulary**: tags were picked per pack without a shared list; normalise
+- [ ] **tag vocabulary**: tags were picked per pack without a shared list; normalize
 - [ ] **pointer gestures as commands**: mouse bindings fire on mousedown only, so drags and press/release stay inside views
 - [ ] **device-conditioned settings** (touch-only options show on desktop)
 - [ ] **shared "something completed" effect** (a line, box, cage), and hint focus that reaches margins (clues outside the grid)
@@ -156,13 +156,13 @@ Datasets are things packs register (`registry.dataset`, `src/games/core/types.ts
 - [ ] **Verify f-puzzles import field names against a real f-puzzles link** — written from memory; "diagonal+" → anti-diagonal mapping is a guess
 - [ ] Kropki "all dots given" (negative constraint) option
 - [ ] Density setting for line clues (thermo / arrow / whisper / renban)
-- [ ] Hints that use centre marks once they're complete (currently ignored as possibly-partial notes)
+- [ ] Hints that use center marks once they're complete (currently ignored as possibly-partial notes)
 
 ### mines / lightup / pattern
 - [ ] mines: "?" marks, both-button chording, mine-probability overlay for imported boards that need guessing
 - [ ] mines: optional "generate on first click" mode (conflicts with same-seed-same-board, so it'd need to be explicit)
 - [ ] lightup: puzz.link akari format, dark-cells-remaining counter, harder techniques (pair trials, "both branches agree"), keep wall symmetry when uniqueness repair adds walls
-- [ ] pattern: third difficulty tier, colour nonograms, puzz.link + webpbn formats, check-my-marks mode, safer auto-cross
+- [ ] pattern: third difficulty tier, color nonograms, puzz.link + webpbn formats, check-my-marks mode, safer auto-cross
 
 ### net / loopy / bridges
 - [ ] net: auto-lock assist (skipped: can silently solve most of the board), live wrong-lock display, hex net
