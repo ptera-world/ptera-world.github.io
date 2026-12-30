@@ -853,7 +853,7 @@ export function builtinWidgets(shell: Shell): AnyWidget[] {
             share,
             h("div", { class: "w-inline" },
               s.canUndo ? h("button", { class: "primary", onclick: () => s.undo() }, "undo") : null,
-              h("button", { onclick: () => ctx.run("shell.new") }, "new game"),
+              h("button", { "data-command": command("shell.new"), onclick: () => ctx.run("shell.new") }, "new game"),
               h("button", { onclick: () => { dismissed = true; render(); } }, "look at the board"))));
           return;
         }
@@ -904,7 +904,7 @@ export function builtinWidgets(shell: Shell): AnyWidget[] {
             h("span", { class: "rs-count" }, hows.filter((k) => c[k]).map((k) => `${c[k]} ${howName[k]}`).join(" · "))))) : null,
           techniqueUsed ? h("div", { class: "rs-key w-dim" }, hows.map((k) => h("span", null, h("span", { class: `rs-seg ${k}`, style: "--tc: var(--text-dim); width: 18px" }), howName[k]))) : null,
           h("div", { class: "w-inline" },
-            h("button", { class: "primary", onclick: () => ctx.run("shell.new") }, "new game"),
+            h("button", { class: "primary", "data-command": command("shell.new"), onclick: () => ctx.run("shell.new") }, "new game"),
             h("button", { onclick: () => shell.openTab("share") }, "share"),
             !shell.unlocked && prefs.get("lockSolved", true) ? h("button", { "data-command": command("shell.unlock"), onclick: () => { ctx.run("shell.unlock"); dismissed = true; render(); } }, "unlock board") : null,
             h("button", { onclick: () => { dismissed = true; render(); } }, "close"))));

@@ -25,6 +25,7 @@ import { add, clear, formatTime, h, setInputKind, style } from "../../core/dom";
 import { arrange, loadLayout, saveLayout, type LayoutConfig } from "./layout";
 import { builtinWidgets } from "./widgets";
 import { playWidgets } from "./play-widgets";
+import { installKeycaps } from "./keycaps";
 import { installTooltips } from "./tooltips";
 import { sessionList } from "./session-list";
 import { tagStyle } from "./tags";
@@ -206,6 +207,7 @@ export class Shell {
       signal.addEventListener("abort", off);
     }
     installTooltips(this.hub, signal);
+    installKeycaps(this.hub, signal);
     this.rearmHold();
     this.installZoom();
     this.installLongPress();

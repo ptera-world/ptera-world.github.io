@@ -128,7 +128,7 @@ const highlighter = widget({
     const { session, run } = ctx;
     const n = session.puzzle.n;
     const follow = h("button", { title: "follow the selected cell", "data-command": "sudoku.highlight-off", onpointerdown: keep, onclick: () => run("sudoku.highlight-off") }, "auto");
-    const buttons = digitsUpTo(n).map((d) => h("button", { "data-command": `sudoku.highlight-${d}`, onpointerdown: keep, onclick: () => run(`sudoku.highlight-${d}`) }, String(d)));
+    const buttons = digitsUpTo(n).map((d) => h("button", { "aria-label": `highlight ${d}`, "data-command": `sudoku.highlight-${d}`, onpointerdown: keep, onclick: () => run(`sudoku.highlight-${d}`) }, String(d)));
     el.append(h("div", { class: "sdk-hl", role: "group", "aria-label": "highlight digit" }, h("span", { class: "label" }, "highlight"), follow, buttons));
     const render = () => {
       const hl = session.interaction.highlight ?? 0;
