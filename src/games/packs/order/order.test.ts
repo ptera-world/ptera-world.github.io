@@ -5,7 +5,7 @@ import { Registry } from "../../core/registry";
 import { Session } from "../../core/session";
 import dataPack from "../pokemon-data/index";
 import wordsPack from "../words-data/index";
-import { answer, fitsAt, line, lookupOf, moveFree, offsets, orderDef, pinned, type DataSource, type OrderPuzzle, type OrderState } from "./logic";
+import { answer, fitsAt, gapName, line, lookupOf, moveFree, offsets, orderDef, pinned, rankName, type DataSource, type OrderPuzzle, type OrderState } from "./logic";
 
 const registry = new Registry();
 for (const pack of [dataPack, wordsPack]) pack({ ...api, registry });
@@ -103,7 +103,7 @@ test("a line: each new one goes into a gap; right or wrong it joins in its true 
   expect(line(p, s, look)).toEqual(["snorlax", "charizard"]);
   s = def.reduce(p, s, { type: "place", at: 2 }); // pikachu at the bottom: right
   expect(s.results).toEqual([false, true]);
-  expect(def.hint!(p, s)!.message).toBe("it goes between Charizard and Pikachu");
+  expect(def.hint!(p, s)!.message).toBe("it's between Charizard and Pikachu");
   s = def.reduce(p, s, def.hint!(p, s)!.actions![0]!);
   expect(def.isSolved(p, s)).toBe(true);
   expect(line(p, s, look)).toEqual(["snorlax", "charizard", "bulbasaur", "pikachu"]);
@@ -119,4 +119,12 @@ test("every mode's solution clears its run; other datasets with numbers play too
     expect(def.rules!(p).length).toBeGreaterThan(2);
   }
   for (const preset of def.presets!) await gen(preset.params, `preset ${preset.label}`);
+});
+
+test("positions and gaps are named by value, so the words hold whichever end is at the top", () => {
+  const p: OrderPuzzle = { ...base, mode: "line", ids: ["snorlax", "pikachu", "charizard"], attrs: ["weight"] };
+  const s = def.reduce(p, fresh(), { type: "place", at: 1 });
+  expect([0, 1, 2].map((at) => gapName(p, s, look, at))).toEqual(["higher than Snorlax", "between Snorlax and Pikachu", "lower than Pikachu"]);
+  expect([0, 1, 2, 3, 10, 21].map((at) => rankName(p, at))).toEqual(["highest", "2nd highest", "3rd highest", "4th highest", "11th highest", "22nd highest"]);
+  expect(gapName({ ...p, high: false }, s, look, 0)).toBe("lower than Pikachu");
 });

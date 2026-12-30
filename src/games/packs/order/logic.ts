@@ -77,10 +77,6 @@ export function makeParams(data: DataSource) {
     },
     length: { type: "int", label: "how many in a run", default: (v) => (v.mode === "last" ? 100 : 30), min: 5, max: 500, when: (v) => v.mode !== "sort", description: "the run is won once you get through this many (or every one, if fewer)" },
     lives: { type: "int", label: "lives", default: (v) => (v.mode === "line" ? 3 : 1), min: 1, max: 10, when: (v) => v.mode !== "sort", description: "wrong answers you can make before the run ends" },
-    top: {
-      type: "enum", label: "at the top", default: "high", when: (v) => v.mode !== "last",
-      options: [{ value: "high", label: "the highest" }, { value: "low", label: "the lowest" }],
-    },
   });
 }
 
@@ -93,7 +89,7 @@ export interface OrderPuzzle {
   ids: string[];
   /** Attribute asked about: one for sort and line; one per round for last (ids.length - 1). */
   attrs: string[];
-  /** Highest at the top. */
+  /** Positions run from the highest down; false (lowest up) only in games saved before generator 2. Which end is drawn at the top is the view's. */
   high: boolean;
   tries: number;
   marks: Marks;
@@ -107,7 +103,7 @@ export interface Try {
 }
 
 export interface OrderState {
-  /** Sort: the order being built (top first). */
+  /** Sort: the order being built. */
   order: string[];
   tries: Try[];
   /** Line and last: whether each answer was right, in order. */
@@ -212,13 +208,13 @@ export function lookupOf(d: Dataset): Lookup {
   return l;
 }
 
-/** Line: the placed ones top to bottom (the first `results.length + 1` of the run). */
+/** Line: the placed ones in order (the first `results.length + 1` of the run). */
 export function line(p: OrderPuzzle, s: OrderState, look: Lookup): string[] {
   const a = p.attrs[0]!;
   return p.ids.slice(0, s.results.length + 1).sort((x, y) => (p.high ? look.value(y, a) - look.value(x, a) : look.value(x, a) - look.value(y, a)));
 }
 
-/** Line: true if the next one belongs in gap `at` (0: above the top) of the placed ones. */
+/** Line: true if the next one belongs in gap `at` (0: before the first) of the placed ones. */
 export function fitsAt(p: OrderPuzzle, s: OrderState, look: Lookup, at: number): boolean {
   const a = p.attrs[0]!;
   const L = line(p, s, look);
@@ -280,6 +276,21 @@ export const rightGap = (p: OrderPuzzle, s: OrderState, look: Lookup): number =>
   return 0;
 };
 
+const ordinal = (n: number): string => {
+  const tens = n % 100;
+  return `${n}${tens > 10 && tens < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+};
+
+/** Sort: a position by its rank, which reads the same whichever end is at the top. */
+export const rankName = (p: OrderPuzzle, at: number): string => `${at ? `${ordinal(at + 1)} ` : ""}${p.high ? "highest" : "lowest"}`;
+
+/** Line: a gap by its neighbors, which reads the same whichever end is at the top. */
+export function gapName(p: OrderPuzzle, s: OrderState, look: Lookup, at: number): string {
+  const L = line(p, s, look).map((id) => look.item(id).name);
+  if (at > 0 && at < L.length) return `between ${L[at - 1]!} and ${L[at]!}`;
+  return at === 0 ? `${p.high ? "higher" : "lower"} than ${L[0]!}` : `${p.high ? "lower" : "higher"} than ${L[L.length - 1]!}`;
+}
+
 export function generate(d: Dataset, given: Values<Params>, params: Params, rng: Rng): OrderPuzzle {
   const v = effective(params, given);
   const nums = orderable(d).map((a) => a.id);
@@ -289,7 +300,7 @@ export function generate(d: Dataset, given: Values<Params>, params: Params, rng:
   if ("error" in r) throw new Error(`the filter: ${r.error}`);
   const mode = v.mode as Mode;
   const noun = d.noun?.many ?? "items";
-  const base = { dataset: d.id, mode, high: v.top !== "low", tries: v.tries, marks: v.marks as Marks, lives: v.lives };
+  const base = { dataset: d.id, mode, high: true, tries: v.tries, marks: v.marks as Marks, lives: v.lives };
   if (mode === "sort") {
     const attr = rng.pick(by);
     const pool = r.items.filter((it) => typeof it.values[attr] === "number");
@@ -341,7 +352,7 @@ export function orderDef(data: DataSource): PuzzleDef<OrderPuzzle, OrderState, O
     tags: ["ordering", "trivia", "streak"],
     description: "put things in order by a number: sort a handful with tries, place each new one into a growing line, or say whether the next is higher or lower than the last.",
     datasetsOf: (p) => [p.dataset],
-    generatorVersion: 1,
+    generatorVersion: 2,
     params,
     get presets() {
       const on = (id: string, list: { label: string; params: Record<string, unknown> }[]) => (data.get(id) ? list.map((x) => ({ label: x.label, params: { dataset: id, ...x.params } })) : []);
@@ -402,13 +413,11 @@ export function orderDef(data: DataSource): PuzzleDef<OrderPuzzle, OrderState, O
         const at = s.order.findIndex((id, i) => !pin[i] && v(id) !== v(want[i]!));
         if (at < 0) return { message: "this order is right: submit it", actions: [{ type: "submit" }] };
         const from = s.order.findIndex((id, i) => !pin[i] && i !== at && v(id) === v(want[at]!));
-        return { message: `${look.item(s.order[from]!).name} belongs in place ${at + 1}`, actions: [{ type: "move", from, to: at }] };
+        return { message: `${look.item(s.order[from]!).name} is ${rankName(p, at)}`, actions: [{ type: "move", from, to: at }] };
       }
       if (p.mode === "line") {
-        const L = line(p, s, look);
         const at = rightGap(p, s, look);
-        const where = at === 0 ? `above ${look.item(L[0]!).name}` : at === L.length ? `below ${look.item(L[L.length - 1]!).name}` : `between ${look.item(L[at - 1]!).name} and ${look.item(L[at]!).name}`;
-        return { message: `it goes ${where}`, actions: [{ type: "place", at }] };
+        return { message: `it's ${gapName(p, s, look, at)}`, actions: [{ type: "place", at }] };
       }
       const k = s.results.length;
       const dir = answer(p, k, look) ?? "higher";
@@ -417,17 +426,17 @@ export function orderDef(data: DataSource): PuzzleDef<OrderPuzzle, OrderState, O
     rules: (p) => {
       const n = noun(p);
       if (p.mode === "sort") return [
-        `put the ${p.ids.length} ${n} in order of ${attrsLabel(p)}, ${p.high ? "highest" : "lowest"} at the top. equal values may go either way round.`,
+        `put the ${p.ids.length} ${n} in order of ${attrsLabel(p)}. equal values may go either way round.`,
         `you have ${p.tries} ${p.tries === 1 ? "try" : "tries"}. each try marks every one: ✓ in the right place${
           p.marks === "place" ? ", ✗ if not."
-          : p.marks === "direction" ? ", else an arrow saying whether it belongs higher or lower."
-          : p.marks === "exact" ? ", else an arrow and how many places it belongs higher or lower."
-          : ", else an arrow saying whether it belongs higher or lower, highlighted when it is just one place off."}`,
+          : p.marks === "direction" ? ", else an arrow saying which way it belongs."
+          : p.marks === "exact" ? ", else an arrow and how many places that way it belongs."
+          : ", else an arrow saying which way it belongs, highlighted when it is just one place off."}`,
         "ones marked ✓ stay put; the others move around them.",
       ];
       const lives = p.lives > 1 ? `you have ${p.lives} lives: the run ends after ${p.lives} wrong answers.` : "the run ends at your first wrong answer.";
       if (p.mode === "line") return [
-        `one starts the line, with its ${attrsLabel(p)} shown. each new one goes where it belongs in the line, ${p.high ? "highest" : "lowest"} at the top; equal values may go either side.`,
+        `one starts the line, with its ${attrsLabel(p)} shown. each new one goes where it belongs in the line; equal values may go either side.`,
         "right or wrong, it then joins the line in its true place, its value shown.",
         lives,
         `get through all ${p.ids.length} to clear the run.`,
@@ -443,11 +452,11 @@ export function orderDef(data: DataSource): PuzzleDef<OrderPuzzle, OrderState, O
     describe: (p) => (p.mode === "sort" ? `${p.ids.length} by ${attrsLabel(p)}` : `${p.mode === "line" ? "a line" : "higher or lower"} by ${attrsLabel(p)}${p.lives > 1 ? `, ${p.lives} lives` : ""}`),
     describeAction: (p, a, before) => {
       const look = lookFor(p);
-      if (a.type === "move") return `move ${look.item(before.order[a.from]!).name} to place ${a.to + 1}`;
+      if (a.type === "move") return `move ${look.item(before.order[a.from]!).name} to ${rankName(p, a.to)}`;
       if (a.type === "order") return "reorder";
       if (a.type === "submit") return "submit";
       const k = before.results.length;
-      if (a.type === "place") return `place ${look.item(p.ids[k + 1]!).name} in gap ${a.at + 1}`;
+      if (a.type === "place") return `${look.item(p.ids[k + 1]!).name}: ${gapName(p, before, look, a.at)}`;
       return `${look.item(p.ids[k + 1]!).name}: ${a.dir} than ${look.item(p.ids[k]!).name}`;
     },
     score: (p, s) => (p.mode === "sort" ? (isSolved(p, s) ? { value: s.tries.length, label: "tries", better: "lower" } : null) : { value: correct(s), label: `${correct(s)} right`, better: "higher" }),

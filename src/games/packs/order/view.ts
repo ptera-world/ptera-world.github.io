@@ -1,11 +1,11 @@
 import { bindCommands, type BindingSchema, type Ids } from "../../core/commands";
 import { h, inputIs, style } from "../../core/dom";
-import type { CommandDef, DataItem, Dataset, View } from "../../core/types";
+import type { CommandDef, DataItem, Dataset, KeyValue, View } from "../../core/types";
 import { formatValue } from "../../lib/dataset/compare";
 import { applyLook } from "../../lib/dataset/look";
 import { VERDICT_CSS } from "../../lib/dataset/ui";
 import {
-  correct, isOver, isSolved, line, lookupOf, markOf, mistakes, moveFree, pinned, rounds, sortedFrom,
+  correct, gapName, isOver, isSolved, line, lookupOf, markOf, mistakes, moveFree, pinned, rounds, sortedFrom,
   type DataSource, type Dir, type Lookup, type OrderAction, type OrderPuzzle, type OrderState,
 } from "./logic";
 
@@ -22,6 +22,9 @@ const CSS = `
 .od-end strong { color: var(--text); font-weight: 600; }
 .od.has-look .od-end strong, .od.has-look .od-bar { text-shadow: 0 2px 0 rgb(0 0 0 / .45); }
 .od-head { padding-right: 40px; min-height: 34px; }
+.od-end button { background: var(--panel-bg, var(--surface-2)); color: var(--panel-text, var(--text)); padding: 3px 10px; font-size: 13px; }
+.od-grab { display: none; opacity: .75; font-size: 13px; white-space: nowrap; }
+${inputIs("keyboard")} .od-row.cursor .od-grab { display: inline; }
 .od-list { position: relative; flex: 1; min-height: 0; }
 .od-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; box-sizing: border-box; border-radius: var(--tile-radius, 10px); background: var(--tile-bg, var(--surface)); color: var(--tile-text, inherit); border: var(--tile-border, 1px solid var(--border)); box-shadow: var(--tile-shadow, none); transition: top .16s ease; touch-action: none; cursor: grab; }
 .od-row.pinned { cursor: default; border-color: var(--verdict-match-c); background: color-mix(in srgb, var(--verdict-match-c) 18%, var(--tile-bg, var(--surface))); }
@@ -82,18 +85,48 @@ ${inputIs("pointer")} .od-row.cursor:not(.lifted) { outline: none; }
 .od-gap:hover, .od-gap:focus-visible { opacity: 1; border-style: solid; background: color-mix(in srgb, var(--accent) 20%, transparent); }
 `;
 
-const BINDINGS = {
+const FLIP_BINDINGS = {
+  "order.flip": { label: "flip the order", category: "in order", keys: ["f"], description: "swap which end is at the top. it stays that way for your next games" },
+} satisfies BindingSchema;
+
+const SORT_BINDINGS = {
+  ...FLIP_BINDINGS,
   "order.submit": { label: "submit this order", category: "in order", keys: ["Enter"] },
   "order.up": { label: "cursor up (moves a picked-up one)", category: "in order", keys: ["ArrowUp", "w", "k"], hidden: true },
   "order.down": { label: "cursor down (moves a picked-up one)", category: "in order", keys: ["ArrowDown", "s", "j"], hidden: true },
   "order.grab": { label: "pick up or put down the one at the cursor", category: "in order", keys: ["space"], hidden: true },
+} satisfies BindingSchema;
+
+const LAST_BINDINGS = {
   "order.higher": { label: "higher", category: "in order", keys: ["ArrowUp", "w", "h"], description: "the right one's is higher" },
   "order.lower": { label: "lower", category: "in order", keys: ["ArrowDown", "s", "l"], description: "the right one's is lower" },
 } satisfies BindingSchema;
 
 declare module "../../core/commands" {
-  interface CommandNames extends Ids<typeof BINDINGS> {}
+  interface CommandNames extends Ids<typeof SORT_BINDINGS>, Ids<typeof LAST_BINDINGS> {}
 }
+
+/** Which end is drawn at the top: how this player likes it, kept across games. It changes nothing in the game. */
+interface Ends {
+  /** Positions are drawn last first. */
+  readonly flipped: boolean;
+  readonly top: "highest" | "lowest";
+  readonly bottom: "highest" | "lowest";
+  flip(): void;
+}
+
+function endsOf(p: OrderPuzzle, storage: KeyValue): Ends {
+  let top = storage.get<string>("top", "highest") === "lowest" ? "lowest" as const : "highest" as const;
+  const other = () => (top === "highest" ? "lowest" : "highest");
+  return {
+    get flipped() { return (top === "highest") !== p.high; },
+    get top() { return top; },
+    get bottom() { return other(); },
+    flip() { top = other(); storage.set("top", top); },
+  };
+}
+
+const flipButton = (flip: () => void) => h("button", { type: "button", "data-command": "order.flip", onclick: flip }, "⇅ flip");
 
 const MARK_SAMPLE = (cls: string, text: string) => `<span class="od-mark ${cls}" style="font-size:11px;min-width:24px;height:20px">${text}</span>`;
 
@@ -145,7 +178,7 @@ export function orderView(data: DataSource, puzzle: { id: string }): View<OrderP
       { sample: MARK_SAMPLE("right", "✓"), meaning: "right" },
       { sample: `<span class="od-mark" style="background:var(--danger,#c33);color:#fff;font-size:11px;min-width:24px;height:20px">✗</span>`, meaning: "wrong: costs a life" },
     ]),
-    mount(root, { session }) {
+    mount(root, { session, storage }) {
       style("verdict", VERDICT_CSS);
       style("order", CSS);
       const p = session.puzzle;
@@ -155,7 +188,7 @@ export function orderView(data: DataSource, puzzle: { id: string }): View<OrderP
       const el = h("div", { class: "od" });
       root.append(el);
       const unlook = applyLook(d, el);
-      const m = p.mode === "sort" ? mountSort(el, session, p, d, look) : p.mode === "line" ? mountLine(el, session, p, d, look) : mountLast(el, session, p, d, look);
+      const m = p.mode === "sort" ? mountSort(el, session, p, d, look, endsOf(p, storage)) : p.mode === "line" ? mountLine(el, session, p, d, look, endsOf(p, storage)) : mountLast(el, session, p, d, look);
       return {
         get aspect() { return typeof m.aspect === "function" ? m.aspect() : m.aspect; },
         commands: m.commands,
@@ -167,11 +200,14 @@ export function orderView(data: DataSource, puzzle: { id: string }): View<OrderP
   };
 }
 
-function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Dataset, look: Lookup): Mounted {
+function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Dataset, look: Lookup, ends: Ends): Mounted {
   const N = p.ids.length;
+  /** The row a position is drawn in, and the position drawn in a row. */
+  const row = (i: number) => (ends.flipped ? N - 1 - i : i);
   const attr = look.attribute(p.attrs[0]!).label;
-  const head = h("div", { class: "od-end od-head" }, h("strong", null, `${p.high ? "highest" : "lowest"} ${attr}`));
-  const tail = h("div", { class: "od-end" }, h("strong", null, `${p.high ? "lowest" : "highest"} ${attr}`));
+  const topName = h("strong"), bottomName = h("strong");
+  const head = h("div", { class: "od-end od-head" }, topName, flipButton(() => flip()));
+  const tail = h("div", { class: "od-end" }, bottomName);
   const list = h("div", { class: "od-list", role: "listbox", "aria-label": `in order of ${attr}` });
   const status = h("span", { "aria-live": "polite" });
   const submit = h("button", { type: "button", class: "od-submit primary", "data-command": "order.submit", onclick: () => doSubmit() }, "submit");
@@ -185,14 +221,14 @@ function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
     const mark = h("span", { class: "od-mark", hidden: true });
     const val = h("span", { class: "od-val" });
     const img = pic(d, it, false, "od-pic", 56);
-    const el = h("div", { class: "od-row", role: "option", "data-id": id }, pos, img, h("span", { class: "od-name" }, it.name), val, mark);
+    const el = h("div", { class: "od-row", role: "option", "data-id": id }, pos, img, h("span", { class: "od-name" }, it.name), h("span", { class: "od-grab", "data-keycap": "order.grab" }), val, mark);
     el.addEventListener("pointerdown", (e) => onDown(e, id));
     list.append(el);
     rows.set(id, { el, pos, mark, val, img });
   }
 
   let rowH = 60, gap = 6;
-  let cursor = 0, held = false;
+  let cursor = row(0), held = false;
   let drag: { id: string; from: number; pointerId: number; y0: number; top0: number; to: number } | null = null;
   let freshTry = -1;
   const over = () => isOver(p, session.state) || session.finished;
@@ -216,33 +252,36 @@ function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
     const shown = done && !isSolved(p, st) ? sortedFrom(p, { ...st, tries: [] }, look) : drag ? (moveFree(st.order, pinned(st), drag.from, drag.to) ?? st.order) : st.order;
     const pin = pinned(st);
     const last = st.tries[st.tries.length - 1];
+    topName.textContent = `${ends.top} ${attr}`;
+    bottomName.textContent = `${ends.bottom} ${attr}`;
     shown.forEach((id, i) => {
       const r = rows.get(id)!;
-      if (!(drag && drag.id === id)) r.el.style.top = `${i * (rowH + gap)}px`;
-      r.pos.textContent = String(i + 1);
+      if (!(drag && drag.id === id)) r.el.style.top = `${row(i) * (rowH + gap)}px`;
+      r.pos.textContent = String(row(i) + 1);
       const isPinned = !done && pin[i] && st.order[i] === id;
       r.el.classList.toggle("pinned", isPinned || (done && isSolved(p, st)));
       r.el.classList.toggle("cursor", !done && i === cursor);
       r.el.classList.toggle("held", !done && i === cursor && held);
+      if (i === cursor) r.el.querySelector(".od-grab")!.textContent = held ? "put down" : "pick up";
       r.el.setAttribute("aria-selected", String(!done && i === cursor));
       r.val.textContent = done ? look.show(id, p.attrs[0]!) : "";
       // the mark it got in the last try, faded once it has moved from where it was marked
       const at = last ? last.order.indexOf(id) : -1;
       if (last && at >= 0 && !(done && !isSolved(p, st))) {
-        const mk = markOf(last.off[at]!, p.marks);
+        const mk = markOf(ends.flipped ? -last.off[at]! : last.off[at]!, p.marks);
         r.mark.hidden = false;
         r.mark.className = `od-mark ${mk.cls}${at !== st.order.indexOf(id) || (drag && at !== shown.indexOf(id)) ? " stale" : ""}${freshTry === st.tries.length - 1 ? " fresh" : ""}`;
-        r.mark.style.animationDelay = freshTry === st.tries.length - 1 ? `${at * STAGGER_MS}ms` : "";
+        r.mark.style.animationDelay = freshTry === st.tries.length - 1 ? `${row(at) * STAGGER_MS}ms` : "";
         r.mark.textContent = mk.text;
         r.mark.setAttribute("aria-label", mk.cls === "right" ? "right place" : `${mk.arrow === "↓" ? "lower" : mk.arrow === "↑" ? "higher" : "wrong place"}`);
       } else r.mark.hidden = true;
-      r.el.setAttribute("aria-label", `${i + 1}: ${look.item(id).name}${r.val.textContent ? `, ${r.val.textContent}` : ""}${isPinned ? ", right" : ""}`);
+      r.el.setAttribute("aria-label", `${row(i) + 1}: ${look.item(id).name}${r.val.textContent ? `, ${r.val.textContent}` : ""}${isPinned ? ", right" : ""}`);
     });
     const used = st.tries.length;
     status.textContent = done ? (session.outcome === "revealed" ? "revealed" : isSolved(p, st) ? `sorted in ${used}` : "out of tries") : `try ${used + 1} of ${p.tries}`;
     submit.disabled = done || session.locked;
     submit.hidden = done;
-    grid.replaceChildren(...st.tries.map((tr) => h("span", { class: "col" }, ...Array.from({ length: N }, (_, k) => h("i", { class: markOf(tr.off[k]!, p.marks).cls })))));
+    grid.replaceChildren(...st.tries.map((tr) => h("span", { class: "col" }, ...Array.from({ length: N }, (_, k) => h("i", { class: markOf(tr.off[row(k)]!, p.marks).cls })))));
   };
 
   const doSubmit = () => {
@@ -252,8 +291,14 @@ function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
     render();
   };
 
+  const flip = () => {
+    if (drag) return;
+    ends.flip();
+    render();
+  };
+
   // --- dragging ---
-  const slotAt = (y: number) => Math.max(0, Math.min(N - 1, Math.round(y / (rowH + gap))));
+  const slotAt = (y: number) => row(Math.max(0, Math.min(N - 1, Math.round(y / (rowH + gap)))));
   const onDown = (e: PointerEvent, id: string) => {
     if (over() || session.locked || drag || e.button > 0) return;
     const st = session.state;
@@ -262,10 +307,10 @@ function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
     held = false;
     if (pinned(st)[from]) { render(); return; }
     e.preventDefault();
-    const row = rows.get(id)!.el;
-    row.setPointerCapture?.(e.pointerId);
-    drag = { id, from, pointerId: e.pointerId, y0: e.clientY, top0: from * (rowH + gap), to: from };
-    row.classList.add("lifted");
+    const lifted = rows.get(id)!.el;
+    lifted.setPointerCapture?.(e.pointerId);
+    drag = { id, from, pointerId: e.pointerId, y0: e.clientY, top0: row(from) * (rowH + gap), to: from };
+    lifted.classList.add("lifted");
     render();
   };
   const nearestFree = (want: number) => {
@@ -298,8 +343,9 @@ function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
   list.addEventListener("pointercancel", onCancel);
 
   // --- keyboard ---
-  const step = (dir: 1 | -1) => {
+  const step = (down: 1 | -1) => {
     if (over()) return;
+    const dir = ends.flipped ? -down : down;
     const st = session.state;
     if (!held) { cursor = Math.max(0, Math.min(N - 1, cursor + dir)); render(); return; }
     const pin = pinned(st);
@@ -326,13 +372,13 @@ function mountSort(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
   return {
     aspect: 440 / (78 * (N + 2.4)),
     endDelayMs: N * STAGGER_MS + 320,
-    commands: bindCommands(BINDINGS, {
-      "order.submit": () => doSubmit(), "order.up": () => step(-1), "order.down": () => step(1), "order.grab": () => grab(),
-      "order.higher": () => {}, "order.lower": () => {},
+    commands: bindCommands(SORT_BINDINGS, {
+      "order.flip": () => flip(), "order.submit": () => doSubmit(), "order.up": () => step(-1), "order.down": () => step(1), "order.grab": () => grab(),
     }, {
+      "order.flip": { menu: "board" },
       "order.submit": { menu: "board", when: () => !over() },
       "order.grab": { menu: "board", when: () => !over() },
-    }).filter((c) => c.id !== "order.higher" && c.id !== "order.lower"),
+    }),
     destroy() { ro.disconnect(); offs.forEach((f) => f()); },
   };
 }
@@ -341,13 +387,15 @@ function livesText(p: OrderPuzzle, st: OrderState): string {
   return p.lives > 1 ? "♥".repeat(Math.max(0, p.lives - mistakes(st))) + "♡".repeat(Math.min(p.lives, mistakes(st))) : "";
 }
 
-function mountLine(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Dataset, look: Lookup): Mounted {
+function mountLine(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Dataset, look: Lookup, ends: Ends): Mounted {
   const attr = p.attrs[0]!;
   const label = look.attribute(attr).label;
   const bar = h("div", { class: "od-bar" });
   const next = h("div", { class: "od-new", "aria-live": "polite" });
-  const lineEl = h("div", { class: "od-line", role: "list", "aria-label": `placed so far, ${p.high ? "highest" : "lowest"} ${label} first` });
-  wrap.append(bar, next, lineEl);
+  const topName = h("strong");
+  const lineEl = h("div", { class: "od-line", role: "list" });
+  const flip = () => { ends.flip(); render(); };
+  wrap.append(bar, next, h("div", { class: "od-end" }, topName, flipButton(flip)), lineEl);
   let fresh = "";
 
   const render = () => {
@@ -365,10 +413,12 @@ function mountLine(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
       next.replaceChildren(...[pic(d, it, false, "od-pic")].filter((x): x is HTMLElement => !!x), h("div", null, h("div", { class: "od-cname" }, it.name), h("div", { class: "od-attr" }, `where does its ${label} go?`)));
     } else next.replaceChildren(h("div", { class: "od-cname" }, isSolved(p, st) ? "run cleared" : "run over"));
     next.hidden = false;
+    topName.textContent = `${ends.top} ${label}`;
+    lineEl.setAttribute("aria-label", `placed so far, ${ends.top} ${label} first`);
     const L = line(p, st, look);
     // which placed ones were right: the first started the line; the k-th placed answered round k-1
     const result = new Map(p.ids.slice(1, k + 1).map((id, i) => [id, st.results[i]!]));
-    const gapBtn = (at: number) => h("button", { type: "button", class: "od-gap", disabled: session.locked, "aria-label": at === 0 ? "at the top" : at === L.length ? "at the bottom" : `between ${look.item(L[at - 1]!).name} and ${look.item(L[at]!).name}`, onclick: () => place(at) }, "here");
+    const gapBtn = (at: number) => h("button", { type: "button", class: "od-gap", disabled: session.locked, "aria-label": gapName(p, st, look, at), onclick: () => place(at) }, "here");
     const kids: HTMLElement[] = [];
     L.forEach((id, i) => {
       if (comingId) kids.push(gapBtn(i));
@@ -378,7 +428,7 @@ function mountLine(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
         pic(d, it, false, "od-pic"), h("span", { class: "od-name" }, it.name), h("strong", { class: "od-val" }, look.show(id, attr)), r === false ? h("span", { class: "od-mark far" }, "✗") : null));
     });
     if (comingId) kids.push(gapBtn(L.length));
-    lineEl.replaceChildren(...kids);
+    lineEl.replaceChildren(...(ends.flipped ? kids.reverse() : kids));
     fresh = "";
   };
   const place = (at: number) => {
@@ -391,7 +441,7 @@ function mountLine(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
   return {
     aspect: 0.7,
     endDelayMs: 500,
-    commands: [],
+    commands: bindCommands(FLIP_BINDINGS, { "order.flip": flip }, { "order.flip": { menu: "board" } }),
     locate: () => [next.getBoundingClientRect()],
     destroy() { offs.forEach((f) => f()); },
   };
@@ -462,10 +512,9 @@ function mountLast(wrap: HTMLElement, session: Session, p: OrderPuzzle, d: Datas
   return {
     aspect: () => (typeof window !== "undefined" && window.innerWidth < window.innerHeight ? 0.62 : 1.7),
     endDelayMs: COUNT_MS + 700,
-    commands: bindCommands(BINDINGS, {
+    commands: bindCommands(LAST_BINDINGS, {
       "order.higher": () => guess("higher"), "order.lower": () => guess("lower"),
-      "order.submit": () => {}, "order.up": () => {}, "order.down": () => {}, "order.grab": () => {},
-    }, { "order.higher": { menu: "board" }, "order.lower": { menu: "board" } }).filter((c) => c.id === "order.higher" || c.id === "order.lower"),
+    }, { "order.higher": { menu: "board" }, "order.lower": { menu: "board" } }),
     locate: () => [...wrap.querySelectorAll(".od-card")].map((c) => c.getBoundingClientRect()),
     destroy() { cancel(); offChange(); offRefresh(); },
   };
